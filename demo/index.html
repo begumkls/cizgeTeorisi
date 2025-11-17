@@ -1,0 +1,1023 @@
+<!DOCTYPE html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Girvan–Newman Demo: Basit ve Karmaşık Örnek</title>
+    <style>
+      body {
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+          sans-serif;
+        background: #020617;
+        color: #e5e7eb;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 16px;
+        padding: 24px;
+      }
+
+      h1 {
+        font-size: 22px;
+        margin: 0;
+        text-align: center;
+      }
+
+      /* Mod butonları */
+      #modeSwitcher {
+        display: flex;
+        gap: 8px;
+        margin-top: 8px;
+      }
+
+      .mode-btn {
+        padding: 8px 14px;
+        border-radius: 999px;
+        border: 1px solid #1f2937;
+        cursor: pointer;
+        background: #020617;
+        color: #e5e7eb;
+        font-weight: 500;
+        font-size: 14px;
+      }
+
+      .mode-btn.active {
+        background: #2563eb;
+        border-color: #2563eb;
+      }
+
+      /* Kontrol butonları */
+      #controls {
+        display: flex;
+        gap: 8px;
+        margin-top: 8px;
+        justify-content: center; /* hepsi ortada */
+      }
+
+      button.action {
+        padding: 8px 14px;
+        border-radius: 8px;
+        border: none;
+        cursor: pointer;
+        background: #2563eb;
+        color: white;
+        font-weight: 500;
+        font-size: 14px;
+      }
+
+      button.action:disabled {
+        background: #374151;
+        cursor: default;
+      }
+
+      /* ⭐ Layout – sol grafik / sağ panel */
+      #container {
+        display: flex;
+        flex-direction: row;
+        align-items: flex-start;
+        gap: 24px;
+        margin-top: 20px;
+        width: 100%;
+        max-width: 1400px;
+      }
+
+      #graph {
+        flex: 1;
+        background: #020617;
+        border-radius: 12px;
+        box-shadow: 0 0 0 1px #1f2937;
+        min-height: 320px;
+      }
+
+      #infoPanel {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        padding: 16px;
+        gap: 8px;
+        background: #0f172a;
+        border-radius: 12px;
+        box-shadow: 0 0 0 1px #1f2937;
+        min-height: 320px;
+      }
+
+      #infoPanel p,
+      #infoPanel pre {
+        font-size: 14px;
+        line-height: 1.4;
+      }
+
+      #detailText {
+        background: #020617;
+        padding: 12px;
+        border-radius: 8px;
+        box-shadow: 0 0 0 1px #1f2937;
+        overflow-x: auto;
+      }
+
+      .section-title {
+        font-weight: 600;
+        color: #fbbf24;
+        margin-top: 8px;
+        margin-bottom: 2px;
+      }
+
+      /* Grafik elementleri */
+      .edge {
+        stroke: #6b7280;
+        stroke-width: 2;
+        transition: all 0.3s ease;
+      }
+      .edge-label {
+        fill: #9ca3af;
+        font-size: 12px;
+      }
+
+      .node {
+        stroke: #0f172a;
+        stroke-width: 2;
+        transition: all 0.3s ease;
+      }
+      .node-label {
+        fill: #e5e7eb;
+        font-size: 12px;
+        font-weight: 600;
+      }
+
+      /* Vurgular */
+      .highlight-edge {
+        stroke: #f97316;
+        stroke-width: 4;
+      }
+      .path-edge {
+        stroke: #22c55e;
+        stroke-width: 4;
+      }
+      .removed-edge {
+        opacity: 0.05;
+      }
+
+      /* Topluluk renkleri */
+      .community-0 {
+        fill: #38bdf8;
+      }
+      .community-1 {
+        fill: #f97316;
+      }
+      .community-2 {
+        fill: #22c55e;
+      }
+      .community-3 {
+        fill: #a855f7;
+      }
+    </style>
+  </head>
+
+  <body>
+    <h1>Girvan–Newman Algoritması<br />Basit + Karmaşık Görselleştirme</h1>
+
+    <!-- Mod Seçici -->
+    <div id="modeSwitcher">
+      <button id="simpleModeBtn" class="mode-btn active">
+        🟢 Basit Örnek (4 düğüm)
+      </button>
+      <button id="complexModeBtn" class="mode-btn">
+        🧩 Karmaşık Örnek (9 düğüm)
+      </button>
+    </div>
+
+    <!-- Kontroller -->
+    <div id="controls">
+      <button id="resetBtn" class="action">🔄 Baştan Başlat</button>
+      <button id="nextBtn" class="action">➡️ Sonraki Adım</button>
+      <!-- ⭐ En iyi ayrımı göster butonu (başta gizli) -->
+      <button
+        id="bestBtn"
+        class="action"
+        style="display: none; background: #22c55e"
+      >
+        🌟 En İyi Topluluk Ayrımını Göster
+      </button>
+    </div>
+
+    <!-- Sol grafik – Sağ açıklama -->
+    <div id="container">
+      <svg id="graph" width="720" height="320"></svg>
+
+      <div id="infoPanel">
+        <div id="stepText"></div>
+        <p id="descText"></p>
+
+        <div class="section-title">🔢 Mantık / Hesaplama Açıklaması</div>
+        <p id="logicText"></p>
+
+        <div class="section-title">📊 Kenar Değerleri</div>
+        <pre id="detailText"></pre>
+      </div>
+    </div>
+
+    <script>
+      /* ============================================================
+         Ortak referanslar
+      ============================================================ */
+
+      const svg = document.getElementById("graph");
+      const stepText = document.getElementById("stepText");
+      const descText = document.getElementById("descText");
+      const logicText = document.getElementById("logicText");
+      const detailText = document.getElementById("detailText");
+      const resetBtn = document.getElementById("resetBtn");
+      const nextBtn = document.getElementById("nextBtn");
+      const bestBtn = document.getElementById("bestBtn");
+      const simpleModeBtn = document.getElementById("simpleModeBtn");
+      const complexModeBtn = document.getElementById("complexModeBtn");
+
+      let mode = "simple";
+
+      function setMode(newMode) {
+        mode = newMode;
+        if (mode === "simple") {
+          simpleModeBtn.classList.add("active");
+          complexModeBtn.classList.remove("active");
+          bestBtn.style.display = "none"; // basitte görünmesin
+          initSimple();
+        } else {
+          complexModeBtn.classList.add("active");
+          simpleModeBtn.classList.remove("active");
+          initComplex();
+        }
+      }
+
+      simpleModeBtn.addEventListener("click", () => setMode("simple"));
+      complexModeBtn.addEventListener("click", () => setMode("complex"));
+
+      /* ============================================================
+         🟢 BASİT MOD (4 DÜĞÜMLÜ ÇİZGİ + MINI GIRVAN–NEWMAN)
+      ============================================================ */
+
+      const simpleNodesBase = [
+        { id: 1, x: 160, y: 160 },
+        { id: 2, x: 280, y: 160 },
+        { id: 3, x: 400, y: 160 },
+        { id: 4, x: 520, y: 160 },
+      ];
+
+      const simpleEdgesBase = [
+        { id: "a", source: 1, target: 2, value: 0, removed: false },
+        { id: "b", source: 2, target: 3, value: 0, removed: false },
+        { id: "c", source: 3, target: 4, value: 0, removed: false },
+      ];
+
+      const simplePairs = [
+        { s: 1, t: 2, path: [1, 2] },
+        { s: 1, t: 3, path: [1, 2, 3] },
+        { s: 1, t: 4, path: [1, 2, 3, 4] },
+        { s: 2, t: 3, path: [2, 3] },
+        { s: 2, t: 4, path: [2, 3, 4] },
+        { s: 3, t: 4, path: [3, 4] },
+      ];
+
+      let simpleNodes = [];
+      let simpleEdges = [];
+      let simpleStepIndex = 0;
+      let simplePhase = 0;
+
+      function drawSimpleGraph(highlightPath = null) {
+        svg.innerHTML = "";
+
+        // Kenarlar
+        simpleEdges.forEach((e) => {
+          const s = simpleNodes.find((n) => n.id === e.source);
+          const t = simpleNodes.find((n) => n.id === e.target);
+
+          const line = document.createElementNS(
+            "http://www.w3.org/2000/svg",
+            "line"
+          );
+          line.setAttribute("x1", s.x);
+          line.setAttribute("y1", s.y);
+          line.setAttribute("x2", t.x);
+          line.setAttribute("y2", t.y);
+          line.classList.add("edge", "simple-edge-" + e.id);
+
+          if (e.removed) {
+            line.classList.add("removed-edge");
+          }
+
+          if (highlightPath && !e.removed) {
+            for (let i = 0; i < highlightPath.length - 1; i++) {
+              const u = highlightPath[i];
+              const v = highlightPath[i + 1];
+              if (
+                (u === e.source && v === e.target) ||
+                (u === e.target && v === e.source)
+              ) {
+                line.classList.add("path-edge");
+              }
+            }
+          }
+
+          svg.appendChild(line);
+
+          const labelX = (s.x + t.x) / 2;
+          const labelY = (s.y + t.y) / 2 - 10;
+          const text = document.createElementNS(
+            "http://www.w3.org/2000/svg",
+            "text"
+          );
+          text.setAttribute("x", labelX);
+          text.setAttribute("y", labelY);
+          text.classList.add("edge-label");
+          text.textContent = e.id;
+          svg.appendChild(text);
+        });
+
+        // Düğümler
+        simpleNodes.forEach((n) => {
+          const circle = document.createElementNS(
+            "http://www.w3.org/2000/svg",
+            "circle"
+          );
+          circle.setAttribute("cx", n.x);
+          circle.setAttribute("cy", n.y);
+          circle.setAttribute("r", 18);
+          circle.classList.add("node", "simple-node-" + n.id);
+          svg.appendChild(circle);
+
+          const t = document.createElementNS(
+            "http://www.w3.org/2000/svg",
+            "text"
+          );
+          t.setAttribute("x", n.x);
+          t.setAttribute("y", n.y + 4);
+          t.setAttribute("text-anchor", "middle");
+          t.classList.add("node-label");
+          t.textContent = n.id;
+          svg.appendChild(t);
+        });
+
+        // Eğer köprü kesildiyse basit topluluk renklendirmesi (1-2 ve 3-4)
+        if (simplePhase >= 2) {
+          const leftNodes = [1, 2];
+          const rightNodes = [3, 4];
+
+          leftNodes.forEach((id) => {
+            const nodeEl = document.querySelector(".simple-node-" + id);
+            if (nodeEl) nodeEl.classList.add("community-0");
+          });
+
+          rightNodes.forEach((id) => {
+            const nodeEl = document.querySelector(".simple-node-" + id);
+            if (nodeEl) nodeEl.classList.add("community-1");
+          });
+        }
+      }
+
+      function simpleReset() {
+        simpleNodes = simpleNodesBase.map((n) => ({ ...n }));
+        simpleEdges = simpleEdgesBase.map((e) => ({ ...e }));
+        simpleStepIndex = 0;
+        simplePhase = 0;
+        nextBtn.disabled = false;
+        nextBtn.textContent = "➡️ Sonraki Çift";
+        drawSimpleGraph();
+        updateSimpleInfo(null);
+      }
+
+      function updateSimpleInfo(pair = null, extra = "") {
+        if (simplePhase === 0) {
+          stepText.textContent =
+            "🟢 Basit Örnek – En Kısa Yol Üzerinden Kenar Değerleri";
+          if (!pair) {
+            descText.textContent =
+              "Bu modda 1–2–3–4 çizgisi üzerindeki tüm (s,t) çiftleri sırayla ele alınır. " +
+              "Her adımda iki düğüm arasındaki en kısa yol seçilir ve o yoldan geçen kenarlar +1 puan kazanır.";
+            logicText.textContent =
+              "Betweenness (basit hali): Bir kenarın değeri, üzerinden geçen en kısa yol sayısıdır.";
+          } else {
+            descText.textContent = `Seçilen çift: (s,t) = (${pair.s}, ${
+              pair.t
+            }). En kısa yol: ${pair.path.join(" → ")}`;
+            logicText.textContent =
+              "Bu adımda sadece bu (s,t) çifti için en kısa yol dikkate alınır. " +
+              "Yol üzerindeki her kenara +1 eklenir. Tüm çiftler işlendiğinde, kenar değerleri betweenness'i temsil eder.";
+          }
+        } else if (simplePhase === 1) {
+          stepText.textContent =
+            "🔎 En Yüksek Betweenness'e Sahip Kenarı Bulma";
+          descText.textContent =
+            "Tüm (s,t) çiftleri işlendi. Şimdi en yüksek değere sahip kenarı buluyoruz. " +
+            "Bu kenar, çizgi üzerinde en çok çifti birbirine bağlayan 'merkez' kenardır.";
+          logicText.textContent =
+            "Ortadaki kenar (b: 2–3), hem sola hem sağa giden en kısa yolların çoğunu taşır. " +
+            "Bu yüzden değeri uçlardaki kenarlardan daha yüksektir ve Girvan–Newman algoritmasında kesilecek köprü gibi davranır.";
+        } else if (simplePhase >= 2) {
+          stepText.textContent =
+            "✂️ Köprü Kenarı Kesildi – Basit Topluluk Ayrımı";
+          descText.textContent =
+            "En yüksek betweenness'e sahip kenarı kestik. Çizgi iki parçaya ayrıldı: {1,2} ve {3,4}. " +
+            "Bu iki parça, basit anlamda iki farklı topluluk gibi düşünülebilir.";
+          logicText.textContent =
+            "Girvan–Newman mantığında köprü kenarlar kesildikçe ağ parçalanır. " +
+            "Bu basit örnek, algoritmanın toplulukları 'köprü' kenarları keserek bulma fikrini görselleştiriyor.";
+        }
+
+        let txt = "";
+        simpleEdges.forEach((e) => {
+          txt += `${e.id} : (${e.source}-${e.target}) = ${e.value}`;
+          if (e.removed) txt += "  (KESİLDİ)";
+          txt += "\n";
+        });
+        if (extra) {
+          txt += "\n" + extra;
+        }
+        detailText.textContent = txt;
+      }
+
+      function simpleNextStep() {
+        // Faz 0: (s,t) çiftlerini tek tek işle
+        if (simplePhase === 0) {
+          if (simpleStepIndex < simplePairs.length) {
+            const pair = simplePairs[simpleStepIndex];
+
+            // Yol üzerindeki kenarların değerini artır
+            for (let i = 0; i < pair.path.length - 1; i++) {
+              const u = pair.path[i];
+              const v = pair.path[i + 1];
+              const edge = simpleEdges.find(
+                (e) =>
+                  (e.source === u && e.target === v) ||
+                  (e.source === v && e.target === u)
+              );
+              if (edge) edge.value += 1;
+            }
+
+            drawSimpleGraph(pair.path);
+            updateSimpleInfo(pair);
+            simpleStepIndex += 1;
+
+            // Tüm çiftler bittiğinde fazı değiştir
+            if (simpleStepIndex >= simplePairs.length) {
+              nextBtn.textContent = "🔎 En yüksek kenarı bul";
+            }
+          } else {
+            // Artık tüm (s,t) çiftleri bitti → Faz 1'e geç
+            simplePhase = 1;
+
+            // En yüksek değere sahip kenarı bul (b kenarı olacak)
+            let maxVal = -Infinity;
+            simpleEdges.forEach((e) => {
+              if (e.value > maxVal) {
+                maxVal = e.value;
+              }
+            });
+
+            // En yüksek olanları turuncu vurgula
+            drawSimpleGraph(); // temiz çiz
+            simpleEdges.forEach((e) => {
+              if (e.value === maxVal) {
+                const line = document.querySelector(".simple-edge-" + e.id);
+                if (line) line.classList.add("highlight-edge");
+              }
+            });
+
+            updateSimpleInfo(
+              null,
+              "En yüksek değere sahip kenar(lar) turuncu ile vurgulandı."
+            );
+            nextBtn.textContent = "✂️ Köprü kenarı kes";
+          }
+          return;
+        }
+
+        // Faz 1: En yüksek kenarı kestirme
+        if (simplePhase === 1) {
+          // En yüksek kenar(lar)ı bul (genelde b)
+          let maxVal = -Infinity;
+          simpleEdges.forEach((e) => {
+            if (e.value > maxVal) maxVal = e.value;
+          });
+
+          simpleEdges.forEach((e) => {
+            if (e.value === maxVal) e.removed = true;
+          });
+
+          simplePhase = 2;
+          drawSimpleGraph(); // removed-edge class'ı devreye girsin
+          updateSimpleInfo(
+            null,
+            "En yüksek betweenness'e sahip kenar kesildi. Çizgi iki parçaya ayrıldı."
+          );
+          nextBtn.textContent = "✅ Bitti";
+          return;
+        }
+
+        // Faz 2: Artık basit örnek tamamlandı
+        if (simplePhase === 2) {
+          simplePhase = 3;
+          nextBtn.disabled = true;
+          descText.textContent += "  (Basit örnek sonlandı.)";
+          return;
+        }
+      }
+
+      function initSimple() {
+        simpleReset();
+      }
+
+      /* ============================================================
+         🧩 KARMAŞIK MOD – 9 DÜĞÜMLÜ GIRVAN–NEWMAN + MODÜLERİTE
+      ============================================================ */
+
+      const complexNodesBase = [
+        { id: 1, x: 120, y: 80 },
+        { id: 2, x: 60, y: 170 },
+        { id: 3, x: 180, y: 170 },
+        { id: 4, x: 240, y: 110 },
+        { id: 5, x: 360, y: 110 },
+        { id: 6, x: 480, y: 80 },
+        { id: 7, x: 540, y: 170 },
+        { id: 8, x: 420, y: 170 },
+        { id: 9, x: 600, y: 110 },
+      ];
+
+      const complexEdgesBase = [
+        { id: "a", source: 1, target: 2 },
+        { id: "b", source: 2, target: 3 },
+        { id: "c", source: 3, target: 1 },
+        { id: "d", source: 2, target: 4 },
+        { id: "e", source: 3, target: 4 },
+        { id: "f", source: 4, target: 5 },
+        { id: "g", source: 5, target: 6 },
+        { id: "h", source: 6, target: 7 },
+        { id: "i", source: 7, target: 8 },
+        { id: "j", source: 8, target: 6 },
+        { id: "k", source: 7, target: 9 },
+        { id: "l", source: 8, target: 9 },
+      ];
+
+      let complexNodes = [];
+      let complexEdges = [];
+      let complexIter = 0;
+      let complexPhase = 0;
+      let complexHighlightedEdge = null;
+
+      // ⭐ Modülerite takibi: en iyi Q ve topluluklar + o anda kesilmiş kenarlar
+      let bestQ = -Infinity;
+      let bestCommunities = null;
+      let bestRemovedState = null; // [true/false ...] her kenar için
+
+      function drawComplexGraph() {
+        svg.innerHTML = "";
+
+        complexEdges.forEach((e) => {
+          const s = complexNodes.find((n) => n.id === e.source);
+          const t = complexNodes.find((n) => n.id === e.target);
+
+          const line = document.createElementNS(
+            "http://www.w3.org/2000/svg",
+            "line"
+          );
+          line.setAttribute("x1", s.x);
+          line.setAttribute("y1", s.y);
+          line.setAttribute("x2", t.x);
+          line.setAttribute("y2", t.y);
+          line.classList.add("edge", "complex-edge-" + e.id);
+          if (e.removed) line.classList.add("removed-edge");
+          svg.appendChild(line);
+
+          const labelX = (s.x + t.x) / 2;
+          const labelY = (s.y + t.y) / 2 - 8;
+          const text = document.createElementNS(
+            "http://www.w3.org/2000/svg",
+            "text"
+          );
+          text.setAttribute("x", labelX);
+          text.setAttribute("y", labelY);
+          text.classList.add("edge-label");
+          text.textContent = e.id;
+          svg.appendChild(text);
+        });
+
+        complexNodes.forEach((n) => {
+          const circle = document.createElementNS(
+            "http://www.w3.org/2000/svg",
+            "circle"
+          );
+          circle.setAttribute("cx", n.x);
+          circle.setAttribute("cy", n.y);
+          circle.setAttribute("r", 18);
+          circle.classList.add("node", "complex-node-" + n.id);
+          svg.appendChild(circle);
+
+          const t = document.createElementNS(
+            "http://www.w3.org/2000/svg",
+            "text"
+          );
+          t.setAttribute("x", n.x);
+          t.setAttribute("y", n.y + 4);
+          t.setAttribute("text-anchor", "middle");
+          t.classList.add("node-label");
+          t.textContent = n.id;
+          svg.appendChild(t);
+        });
+      }
+
+      function complexAdj() {
+        const adj = {};
+        complexNodes.forEach((n) => (adj[n.id] = []));
+        complexEdges.forEach((e) => {
+          if (!e.removed) {
+            adj[e.source].push(e.target);
+            adj[e.target].push(e.source);
+          }
+        });
+        return adj;
+      }
+
+      function complexKey(u, v) {
+        const a = Math.min(u, v);
+        const b = Math.max(u, v);
+        return a + "-" + b;
+      }
+
+      function computeEB() {
+        const adj = complexAdj();
+        const eb = {};
+        complexEdges.forEach((e) => {
+          if (!e.removed) eb[complexKey(e.source, e.target)] = 0;
+        });
+
+        const ids = complexNodes.map((n) => n.id);
+
+        ids.forEach((s) => {
+          const stack = [];
+          const pred = {};
+          const sigma = {};
+          const dist = {};
+
+          ids.forEach((v) => {
+            pred[v] = [];
+            sigma[v] = 0;
+            dist[v] = -1;
+          });
+
+          sigma[s] = 1;
+          dist[s] = 0;
+
+          const queue = [s];
+
+          // BFS
+          while (queue.length) {
+            const v = queue.shift();
+            stack.push(v);
+            adj[v].forEach((w) => {
+              if (dist[w] < 0) {
+                dist[w] = dist[v] + 1;
+                queue.push(w);
+              }
+              if (dist[w] === dist[v] + 1) {
+                sigma[w] += sigma[v];
+                pred[w].push(v);
+              }
+            });
+          }
+
+          const delta = {};
+          ids.forEach((v) => (delta[v] = 0));
+
+          // Geri yayma
+          while (stack.length) {
+            const w = stack.pop();
+            pred[w].forEach((v) => {
+              const c = (sigma[v] / sigma[w]) * (1 + delta[w]);
+              const key = complexKey(v, w);
+              if (eb[key] !== undefined) eb[key] += c;
+              delta[v] += (sigma[v] / sigma[w]) * (1 + delta[w]);
+            });
+          }
+        });
+
+        Object.keys(eb).forEach((k) => (eb[k] /= 2));
+        return eb;
+      }
+
+      function computeCommunities() {
+        const adj = complexAdj();
+        const visited = {};
+        complexNodes.forEach((n) => (visited[n.id] = false));
+
+        const comps = [];
+
+        complexNodes.forEach((n) => {
+          if (!visited[n.id]) {
+            const queue = [n.id];
+            visited[n.id] = true;
+            const comp = [];
+            while (queue.length) {
+              const v = queue.shift();
+              comp.push(v);
+              adj[v].forEach((w) => {
+                if (!visited[w]) {
+                  visited[w] = true;
+                  queue.push(w);
+                }
+              });
+            }
+            comps.push(comp);
+          }
+        });
+
+        return comps;
+      }
+
+      // ⭐ Modülerite Q hesaplama (güncel graf ve verilen topluluklar için)
+      function computeModularity(communities) {
+        const adj = complexAdj();
+        const degrees = {};
+        let m = 0;
+
+        complexEdges.forEach((e) => {
+          if (!e.removed) {
+            degrees[e.source] = (degrees[e.source] || 0) + 1;
+            degrees[e.target] = (degrees[e.target] || 0) + 1;
+            m += 1;
+          }
+        });
+
+        if (m === 0) return 0;
+        const twoM = 2 * m;
+
+        let Q = 0;
+        communities.forEach((comm) => {
+          for (let i = 0; i < comm.length; i++) {
+            const vi = comm[i];
+            for (let j = 0; j < comm.length; j++) {
+              const vj = comm[j];
+              const Aij = adj[vi].includes(vj) ? 1 : 0;
+              const ki = degrees[vi] || 0;
+              const kj = degrees[vj] || 0;
+              Q += Aij - (ki * kj) / twoM;
+            }
+          }
+        });
+
+        Q = Q / twoM;
+        return Q;
+      }
+
+      function updateComplexInfo(eb = null) {
+        stepText.textContent = "🧩 Karmaşık Örnek – 9 Düğümlü Girvan–Newman";
+
+        if (!eb) {
+          descText.textContent =
+            "Bu örnekte iki yoğun topluluk ve bunları bağlayan köprü kenarlar var. Girvan–Newman her adımda edge betweenness hesaplayıp en yüksek kenarı kaldırır.";
+          logicText.textContent =
+            "Edge betweenness, bir kenar üzerinden geçen tüm en kısa yolların toplam sayısıdır. Köprü kenarlar daha yüksek değere sahip olur. " +
+            "Modülerite Q ise elde ettiğin topluluk bölünmesinin ne kadar 'iyi' olduğunu sayısal olarak ölçer.";
+          detailText.textContent = "";
+        } else {
+          let txt = "Betweenness değerleri (sadece kalan kenarlar):\n";
+          complexEdges.forEach((e) => {
+            if (!e.removed) {
+              const key = complexKey(e.source, e.target);
+              txt += `${e.id} (${e.source}-${e.target}) : ${eb[key].toFixed(
+                2
+              )}\n`;
+            } else {
+              txt += `${e.id} (${e.source}-${e.target}) : (kaldırıldı)\n`;
+            }
+          });
+          if (bestCommunities) {
+            txt +=
+              "\nŞu ana kadarki en iyi modülerite:\n" +
+              `Q* = ${bestQ.toFixed(4)}  |  Topluluk sayısı = ${
+                bestCommunities.length
+              }\n` +
+              `Topluluklar: ${JSON.stringify(bestCommunities)}`;
+          }
+          detailText.textContent = txt;
+        }
+      }
+
+      function complexNextStep() {
+        const activeEdges = complexEdges.filter((e) => !e.removed);
+        if (!activeEdges.length) {
+          nextBtn.disabled = true;
+          bestBtn.style.display = bestCommunities ? "inline-block" : "none";
+
+          descText.textContent =
+            "Tüm kenarlar kaldırıldı. Algoritma boyunca her kesimden sonra modülerite Q hesaplandı.";
+          if (bestCommunities) {
+            logicText.textContent =
+              `Sonuç: En yüksek modülerite Q* = ${bestQ.toFixed(
+                4
+              )} elde edildi.\n` +
+              `Bu değer, grafiğin ${bestCommunities.length} topluluğa ayrıldığı durumda ortaya çıktı.\n` +
+              `Topluluklar: ${JSON.stringify(bestCommunities)}\n\n` +
+              "Şimdi yukarıdaki 'En İyi Topluluk Ayrımını Göster' butonuna tıklayarak bu bölünmeyi görselleştirebilirsin.";
+            detailText.textContent =
+              "En iyi çözüm (modüleriteye göre):\n" +
+              `Q* = ${bestQ.toFixed(4)}\n` +
+              `Topluluk sayısı = ${bestCommunities.length}\n` +
+              `Topluluklar = ${JSON.stringify(bestCommunities)}`;
+          } else {
+            logicText.textContent =
+              "Hiç bir aşamada topluluk oluşmadığı için modülerite hesaplanamadı.";
+          }
+          return;
+        }
+
+        // Faz 0: betweenness hesapla, en yüksek kenarı işaretle
+        if (complexPhase === 0) {
+          const eb = computeEB();
+          let maxKey = null;
+          let maxVal = -Infinity;
+
+          Object.entries(eb).forEach(([k, v]) => {
+            if (v > maxVal) {
+              maxVal = v;
+              maxKey = k;
+            }
+          });
+
+          const [us, vs] = maxKey.split("-");
+          const u = Number(us);
+          const v = Number(vs);
+          const maxEdge = complexEdges.find(
+            (e) =>
+              !e.removed &&
+              ((e.source === u && e.target === v) ||
+                (e.source === v && e.target === u))
+          );
+
+          complexHighlightedEdge = maxEdge.id;
+          const el = document.querySelector(
+            ".complex-edge-" + complexHighlightedEdge
+          );
+          if (el) el.classList.add("highlight-edge");
+
+          complexIter++;
+          descText.textContent = `Adım ${complexIter}.1 – En yüksek betweenness'e sahip kenar: ${complexHighlightedEdge}`;
+          logicText.textContent =
+            "Bu kenar, ağın iki kısmını birbirine bağlayan güçlü bir köprü görevi görüyor. " +
+            "Bir sonraki adımda bu kenarı kesip grafiğin nasıl parçalara ayrıldığına bakacağız.";
+          updateComplexInfo(eb);
+
+          complexPhase = 1;
+          nextBtn.textContent = "✂️ Bu kenarı kes";
+          return;
+        }
+
+        // Faz 1: kenarı kes ve toplulukları renklendir + Q hesapla
+        if (complexPhase === 1) {
+          const e = complexEdges.find((x) => x.id === complexHighlightedEdge);
+          if (e) e.removed = true;
+
+          complexHighlightedEdge = null;
+          drawComplexGraph();
+
+          const communities = computeCommunities();
+
+          // Toplulukları renklendir
+          communities.forEach((comp, idx) => {
+            comp.forEach((id) => {
+              const nodeEl = document.querySelector(".complex-node-" + id);
+              if (nodeEl) nodeEl.classList.add("community-" + (idx % 4));
+            });
+          });
+
+          // ⭐ Modülerite Q hesapla ve en iyiyi güncelle
+          const currentQ = computeModularity(communities);
+          if (currentQ > bestQ) {
+            bestQ = currentQ;
+            bestCommunities = communities.map((c) => [...c]);
+            bestRemovedState = complexEdges.map((edge) => edge.removed);
+          }
+
+          descText.textContent = `Adım ${complexIter}.2 – Seçilen kenar kesildi. Ağ yeni topluluklara ayrıldı: ${JSON.stringify(
+            communities
+          )}`;
+          logicText.textContent =
+            `Bu bölünme için modülerite Q = ${currentQ.toFixed(4)}.\n` +
+            `Şu ana kadar gözlenen en yüksek Q* = ${bestQ.toFixed(
+              4
+            )} (topluluk sayısı = ${
+              bestCommunities ? bestCommunities.length : "–"
+            }).\n\n` +
+            "Yorum: Q ne kadar yüksekse, topluluk içi bağlantılar o kadar yoğun, topluluklar arası bağlantılar o kadar zayıftır. " +
+            "Girvan–Newman'da genelde Q*'nın en yüksek olduğu aşamada 'en iyi' topluluk sayısı seçilir.";
+
+          detailText.textContent =
+            "Topluluklar:\n" +
+            JSON.stringify(communities) +
+            "\n\n" +
+            `Bu adımın Q değeri: ${currentQ.toFixed(4)}\n` +
+            `Şu ana kadarki en iyi Q*: ${bestQ.toFixed(
+              4
+            )}  |  Topluluk sayısı = ${
+              bestCommunities ? bestCommunities.length : "–"
+            }\n` +
+            (bestCommunities
+              ? `En iyi topluluklar: ${JSON.stringify(bestCommunities)}`
+              : "");
+
+          complexPhase = 0;
+          nextBtn.textContent = "➡️ Sonraki Adım";
+        }
+      }
+
+      function complexReset() {
+        complexNodes = complexNodesBase.map((n) => ({ ...n }));
+        complexEdges = complexEdgesBase.map((e) => ({ ...e, removed: false }));
+        complexIter = 0;
+        complexPhase = 0;
+        complexHighlightedEdge = null;
+
+        bestQ = -Infinity;
+        bestCommunities = null;
+        bestRemovedState = null;
+
+        nextBtn.disabled = false;
+        nextBtn.textContent = "➡️ Sonraki Adım";
+        bestBtn.style.display = "none";
+
+        drawComplexGraph();
+        updateComplexInfo();
+      }
+
+      function initComplex() {
+        complexReset();
+      }
+
+      /* ⭐ En iyi topluluk ayrımını görselleştiren fonksiyon */
+      function showBestPartition() {
+        if (!bestCommunities || !bestRemovedState) {
+          alert(
+            "Herhangi bir en iyi modülerite durumu kaydedilmemiş. Önce adımları çalıştır."
+          );
+          return;
+        }
+
+        // Grafiği en iyi Q anındaki kesim durumuna geri al
+        complexNodes = complexNodesBase.map((n) => ({ ...n }));
+        complexEdges = complexEdgesBase.map((e, idx) => ({
+          ...e,
+          removed: bestRemovedState[idx],
+        }));
+
+        drawComplexGraph();
+
+        // Toplulukları renklendir
+        bestCommunities.forEach((comp, idx) => {
+          comp.forEach((id) => {
+            const nodeEl = document.querySelector(".complex-node-" + id);
+            if (nodeEl) nodeEl.classList.add("community-" + (idx % 4));
+          });
+        });
+
+        stepText.textContent =
+          "🌟 En İyi Topluluk Ayrımı (Modüleriteye Göre) Gösteriliyor";
+        descText.textContent =
+          "Bu görüntü, modülerite Q değerinin en yüksek olduğu anda grafiğin nasıl bölündüğünü gösteriyor.";
+        logicText.textContent =
+          `Q* = ${bestQ.toFixed(
+            4
+          )} ile elde edilen en iyi topluluk yapısı budur.\n` +
+          `Topluluk sayısı = ${bestCommunities.length}\n` +
+          `Topluluklar: ${JSON.stringify(bestCommunities)}\n\n` +
+          "Sunumda: 'Adım adım kenarları kestikten sonra Q'nun en yüksek olduğu noktayı seçtik, işte ağın doğal toplulukları' diye anlatabilirsin.";
+
+        detailText.textContent =
+          "En iyi çözüm (modüleriteye göre):\n" +
+          `Q* = ${bestQ.toFixed(4)}\n` +
+          `Topluluk sayısı = ${bestCommunities.length}\n` +
+          `Topluluklar = ${JSON.stringify(bestCommunities)}`;
+
+        nextBtn.disabled = true;
+      }
+
+      /* ============================================================
+         GENEL BUTONLAR
+      ============================================================ */
+
+      resetBtn.addEventListener("click", () => {
+        if (mode === "simple") simpleReset();
+        else complexReset();
+      });
+
+      nextBtn.addEventListener("click", () => {
+        if (mode === "simple") simpleNextStep();
+        else complexNextStep();
+      });
+
+      bestBtn.addEventListener("click", () => {
+        if (mode === "complex") {
+          showBestPartition();
+        }
+      });
+
+      /* Başlangıç modu: basit */
+      setMode("simple");
+    </script>
+  </body>
+</html>
